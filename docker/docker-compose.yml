@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: excel_processor_db
+      MYSQL_USER: excel_user
+      MYSQL_PASSWORD: secure_password
+      MYSQL_ROOT_PASSWORD: root_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - excel-processor-network
+
+  excel-processor:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/excel_processor_db
+      DB_USERNAME: excel_user
+      DB_PASSWORD: secure_password
+    depends_on:
+      - mysql
+    volumes:
+      - ../input-files:/app/input-files
+      - ../processed-files:/app/processed-files
+      - ../failed-files:/app/failed-files
+      - ../logs:/app/logs
+    networks:
+      - excel-processor-network
+
+volumes:
+  mysql_data:
+
+networks:
+  excel-processor-network:
+    driver: bridge
