@@ -8,7 +8,6 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import com.excelprocessor.processor.ExcelProcessor;
-import com.excelprocessor.config.ExcelFileRegistry;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -23,9 +22,6 @@ public class ExcelProcessorApplication implements CommandLineRunner {
 
     @Autowired
     private ExcelProcessor excelProcessor;
-
-    @Autowired
-    private ExcelFileRegistry fileRegistry;
 
     public static void main(String[] args) {
         ApplicationContext context = SpringApplication.run(ExcelProcessorApplication.class, args);

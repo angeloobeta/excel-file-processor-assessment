@@ -1,10 +1,6 @@
 package com.excelprocessor.processor;
 
-import com.excelprocessor.config.ExcelFileRegistry;
-import com.excelprocessor.config.FileConfiguration;
-import com.excelprocessor.config.ColumnMapping;
-import com.excelprocessor.database.ExcelDataService;
-import com.excelprocessor.model.ExcelRow;
+import com.excelprocessor.database.DynamicJpaService;
 
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -27,48 +23,41 @@ import java.util.*;
 public class ExcelProcessor {
 
     @Autowired
-    private ExcelFileRegistry fileRegistry;
-
-    @Autowired
-    private ExcelDataService excelDataService;
-
-    @Autowired
-    private DataTransformer dataTransformer;
+    private DynamicJpaService dynamicJpaService;
 
     public void processFile(File file) throws Exception {
         System.out.println("Starting to process file: " + file.getName());
         
-        FileConfiguration config = fileRegistry.getConfiguration(file.getName());
-        if (!config.isEnabled()) {
-            System.out.println("File processing is disabled for: " + file.getName());
-            return;
-        }
-
-        List<ExcelRow> rows = new ArrayList<>();
-        
         try (FileInputStream fis = new FileInputStream(file)) {
             Workbook workbook = createWorkbook(file, fis);
-            Sheet sheet = workbook.getSheetAt(config.getSheetIndex());
+            Sheet sheet = workbook.getSheetAt(0); // Use first sheet
             
             System.out.println("Processing sheet: " + sheet.getSheetName());
-            System.out.println("Using table: " + config.getTableName());
+            System.out.println("Creating table from xlsx filename: " + file.getName());
             
-            // Tables are auto-created by JPA/Hibernate
-            System.out.println("Using JPA entities - tables will be auto-created");
+            // Detect columns from header row (first row)
+            List<String> columnNames = detectColumnNamesFromHeader(sheet);
             
-            // Process rows
-            int totalRows = sheet.getLastRowNum() + 1;
+            if (columnNames.isEmpty()) {
+                throw new RuntimeException("No columns detected in Excel file header row");
+            }
+            
+            System.out.println("Detected " + columnNames.size() + " columns:");
+            columnNames.forEach(col -> System.out.println("  - " + col));
+            
+            // Process data rows
+            List<Map<String, Object>> dataRows = new ArrayList<>();
             int processedRows = 0;
             int errorRows = 0;
             
-            for (int rowIndex = config.getStartDataRowIndex(); rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+            for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) { // Start from row 1 (skip header)
                 Row row = sheet.getRow(rowIndex);
                 if (row == null) continue;
                 
                 try {
-                    ExcelRow excelRow = processRow(row, config, file.getName(), sheet.getSheetName());
-                    if (excelRow != null) {
-                        rows.add(excelRow);
+                    Map<String, Object> rowData = processDataRow(row, columnNames, rowIndex + 1, file.getName());
+                    if (rowData != null && !isEmptyRow(rowData, columnNames)) {
+                        dataRows.add(rowData);
                         processedRows++;
                     }
                 } catch (Exception e) {
@@ -78,9 +67,9 @@ public class ExcelProcessor {
             }
             
             // Save data using JPA
-            if (!rows.isEmpty()) {
-                int insertedRows = excelDataService.saveExcelData(config.getTableName(), rows, config);
-                System.out.println("Saved " + insertedRows + " rows to database using JPA");
+            if (!dataRows.isEmpty()) {
+                dynamicJpaService.createAndSaveExcelData(file.getName(), columnNames, dataRows);
+                System.out.println("Saved " + dataRows.size() + " rows using JPA");
             }
             
             workbook.close();
@@ -91,7 +80,7 @@ public class ExcelProcessor {
             System.out.println("File processing completed:");
             System.out.println("  - Total rows processed: " + processedRows);
             System.out.println("  - Rows with errors: " + errorRows);
-            System.out.println("  - Rows inserted: " + rows.size());
+            System.out.println("  - Rows inserted: " + dataRows.size());
             
         } catch (Exception e) {
             System.err.println("Error processing file " + file.getName() + ": " + e.getMessage());
@@ -113,45 +102,53 @@ public class ExcelProcessor {
         }
     }
 
-    private ExcelRow processRow(Row row, FileConfiguration config, String fileName, String sheetName) {
-        ExcelRow excelRow = new ExcelRow(row.getRowNum() + 1, fileName, sheetName);
+    private List<String> detectColumnNamesFromHeader(Sheet sheet) {
+        List<String> columnNames = new ArrayList<>();
         
-        boolean hasData = false;
+        Row headerRow = sheet.getRow(0); // First row is header
+        if (headerRow == null) {
+            return columnNames;
+        }
         
-        for (ColumnMapping mapping : config.getColumnMappings()) {
-            try {
-                Object cellValue = getCellValue(row, mapping.getExcelColumn());
-                
-                if (cellValue != null && !cellValue.toString().trim().isEmpty()) {
-                    hasData = true;
-                }
-                
-                Object transformedValue = dataTransformer.transformValue(cellValue, mapping);
-                excelRow.addData(mapping.getDbColumn(), transformedValue);
-                
-            } catch (Exception e) {
-                System.err.println("Error processing column " + mapping.getExcelColumn() + 
-                                 " in row " + (row.getRowNum() + 1) + ": " + e.getMessage());
-                
-                if (mapping.isRequired()) {
-                    excelRow.markAsError("Required field error: " + e.getMessage());
-                    return excelRow;
+        for (int cellIndex = 0; cellIndex < headerRow.getLastCellNum(); cellIndex++) {
+            Cell cell = headerRow.getCell(cellIndex);
+            if (cell != null) {
+                String columnName = cell.getStringCellValue();
+                if (columnName != null && !columnName.trim().isEmpty()) {
+                    columnNames.add(columnName.trim());
                 }
             }
         }
         
-        if (!hasData) {
-            return null; // Skip empty rows
-        }
-        
-        excelRow.markAsProcessed();
-        return excelRow;
+        return columnNames;
     }
 
-    private Object getCellValue(Row row, String columnReference) {
-        int columnIndex = getColumnIndex(columnReference);
-        Cell cell = row.getCell(columnIndex);
+    private Map<String, Object> processDataRow(Row row, List<String> columnNames, int rowNumber, String fileName) {
+        Map<String, Object> rowData = new HashMap<>();
+        rowData.put("row_number", rowNumber);
+        rowData.put("fileName", fileName);
         
+        for (int i = 0; i < columnNames.size(); i++) {
+            String columnName = columnNames.get(i);
+            Cell cell = row.getCell(i);
+            Object value = getCellValue(cell);
+            rowData.put(columnName, value);
+        }
+        
+        return rowData;
+    }
+
+    private boolean isEmptyRow(Map<String, Object> rowData, List<String> columnNames) {
+        for (String columnName : columnNames) {
+            Object value = rowData.get(columnName);
+            if (value != null && !value.toString().trim().isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Object getCellValue(Cell cell) {
         if (cell == null) {
             return null;
         }
@@ -174,21 +171,6 @@ public class ExcelProcessor {
             default:
                 return cell.toString();
         }
-    }
-
-    private int getColumnIndex(String columnReference) {
-        if (columnReference == null || columnReference.isEmpty()) {
-            throw new IllegalArgumentException("Column reference cannot be null or empty");
-        }
-        
-        columnReference = columnReference.toUpperCase();
-        int result = 0;
-        
-        for (int i = 0; i < columnReference.length(); i++) {
-            result = result * 26 + (columnReference.charAt(i) - 'A' + 1);
-        }
-        
-        return result - 1; // Convert to 0-based index
     }
 
     private void moveProcessedFile(File file, boolean success) {
