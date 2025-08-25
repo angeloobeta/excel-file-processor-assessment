@@ -28,7 +28,7 @@ public class DynamicExcelEntity {
     @CollectionTable(name = "dynamic_excel_column_data", joinColumns = @JoinColumn(name = "entity_id"))
     @MapKeyColumn(name = "column_name")
     @Column(name = "column_value", columnDefinition = "TEXT")
-    private Map<String, Object> columnData = new HashMap<>();
+    private Map<String, String> columnData = new HashMap<>();
     
     @Column(name = "created_at")
     private LocalDateTime createdAt;

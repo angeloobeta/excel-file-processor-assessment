@@ -1,6 +1,6 @@
 package com.excelprocessor.processor;
 
-import com.excelprocessor.database.DynamicJpaService;
+import com.excelprocessor.database.DynamicTableService;
 
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -23,7 +23,7 @@ import java.util.*;
 public class ExcelProcessor {
 
     @Autowired
-    private DynamicJpaService dynamicJpaService;
+    private DynamicTableService dynamicTableService;
 
     public void processFile(File file) throws Exception {
         System.out.println("Starting to process file: " + file.getName());
@@ -66,10 +66,10 @@ public class ExcelProcessor {
                 }
             }
             
-            // Save data using JPA
+            // Save data to dedicated table
             if (!dataRows.isEmpty()) {
-                dynamicJpaService.createAndSaveExcelData(file.getName(), columnNames, dataRows);
-                System.out.println("Saved " + dataRows.size() + " rows using JPA");
+                dynamicTableService.createAndSaveExcelData(file.getName(), columnNames, dataRows);
+                System.out.println("Created table and saved " + dataRows.size() + " rows");
             }
             
             workbook.close();

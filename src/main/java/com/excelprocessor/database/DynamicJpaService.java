@@ -38,10 +38,11 @@ public class DynamicJpaService {
         entity.setRowNumber((Integer) rowData.get("row_number"));
         
         // Set all column data
-        Map<String, Object> columnData = new HashMap<>();
+        Map<String, String> columnData = new HashMap<>();
         for (String columnName : columnNames) {
             Object value = rowData.get(columnName);
-            columnData.put(sanitizeColumnName(columnName), value);
+            String stringValue = convertToString(value);
+            columnData.put(sanitizeColumnName(columnName), stringValue);
         }
         entity.setColumnData(columnData);
         
@@ -71,5 +72,25 @@ public class DynamicJpaService {
                 .replaceAll("\\s+", "_")
                 .replaceAll("_+", "_")
                 .toLowerCase();
+    }
+    
+    private String convertToString(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof String) {
+            return (String) value;
+        }
+        if (value instanceof Number) {
+            return value.toString();
+        }
+        if (value instanceof Boolean) {
+            return value.toString();
+        }
+        if (value instanceof java.util.Date || value instanceof java.time.LocalDate || 
+            value instanceof java.time.LocalDateTime) {
+            return value.toString();
+        }
+        return String.valueOf(value);
     }
 }
