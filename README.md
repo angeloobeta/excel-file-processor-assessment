@@ -1,11 +1,11 @@
-# Excel File Processor
+# Excel and CSV File Processor
 
-A flexible Spring Boot application for processing Excel files with different formats and inserting data into a database.
+A flexible Spring Boot application for processing Excel and CSV files with different formats and inserting data into a database.
 
 ## Features
 
-- **Flexible File Processing**: Process Excel files (.xlsx, .xls) with different column formats
-- **Configuration Registry**: Map each Excel file to specific database tables and column mappings
+- **Flexible File Processing**: Process Excel files (.xlsx, .xls) and CSV files (.csv) with different column formats
+- **Configuration Registry**: Map each file to specific database tables and column mappings
 - **Data Transformation**: Support for various data types and transformations
 - **Error Handling**: Robust error handling with file movement to success/failure directories
 - **Database Support**: MySQL for production, H2 for development/testing
@@ -29,7 +29,7 @@ A flexible Spring Boot application for processing Excel files with different for
 
 2. **Configure your database** (edit `src/main/resources/application.properties`)
 
-3. **Add Excel files** to the `input-files/` directory
+3. **Add Excel (.xlsx, .xls) or CSV (.csv) files** to the `input-files/` directory
 
 4. **Run the application:**
    ```bash
@@ -56,7 +56,7 @@ docker-compose up -d
 
 ```
 excel-file-processor/
-├── input-files/        # Place Excel files here
+├── input-files/        # Place Excel (.xlsx, .xls) or CSV (.csv) files here
 ├── processed-files/    # Successfully processed files
 ├── failed-files/       # Files that failed processing
 ├── logs/              # Application logs
@@ -88,7 +88,7 @@ mvn clean package -Pprod
 The application follows a modular architecture:
 
 - **Config**: File registry and configuration management
-- **Processor**: Excel file processing and data transformation
+- **Processor**: Excel and CSV file processing and data transformation
 - **Database**: Database operations and table management
 - **Model**: Data models and entities
 

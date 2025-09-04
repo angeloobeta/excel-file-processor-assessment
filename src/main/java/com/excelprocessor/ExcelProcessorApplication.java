@@ -25,13 +25,13 @@ public class ExcelProcessorApplication implements CommandLineRunner {
 
     public static void main(String[] args) {
         ApplicationContext context = SpringApplication.run(ExcelProcessorApplication.class, args);
-        System.out.println("Excel File Processor started successfully!");
+        System.out.println("Excel and CSV File Processor started successfully!");
     }
 
     @Override
     public void run(String... args) throws Exception {
         System.out.println("=================================");
-        System.out.println("Excel File Processor Starting...");
+        System.out.println("Excel and CSV File Processor Starting...");
         System.out.println("=================================");
         
         // Process files in input directory
@@ -49,22 +49,22 @@ public class ExcelProcessorApplication implements CommandLineRunner {
             return;
         }
 
-        List<File> excelFiles = Files.list(inputPath)
+        List<File> filesToProcess = Files.list(inputPath)
             .filter(path -> {
                 String fileName = path.getFileName().toString().toLowerCase();
-                return fileName.endsWith(".xlsx") || fileName.endsWith(".xls");
+                return fileName.endsWith(".xlsx") || fileName.endsWith(".xls") || fileName.endsWith(".csv");
             })
             .map(Path::toFile)
             .collect(Collectors.toList());
 
-        if (excelFiles.isEmpty()) {
-            System.out.println("No Excel files found in input directory");
+        if (filesToProcess.isEmpty()) {
+            System.out.println("No Excel or CSV files found in input directory");
             return;
         }
 
-        System.out.println("Found " + excelFiles.size() + " Excel files to process");
+        System.out.println("Found " + filesToProcess.size() + " files to process (Excel and CSV)");
 
-        for (File file : excelFiles) {
+        for (File file : filesToProcess) {
             try {
                 System.out.println("Processing: " + file.getName());
                 excelProcessor.processFile(file);

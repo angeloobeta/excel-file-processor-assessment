@@ -5,11 +5,15 @@ import com.excelprocessor.database.DynamicTableService;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVRecord;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,12 +32,23 @@ public class ExcelProcessor {
     public void processFile(File file) throws Exception {
         System.out.println("Starting to process file: " + file.getName());
         
+        String fileName = file.getName().toLowerCase();
+        if (fileName.endsWith(".csv")) {
+            processCsvFile(file);
+        } else if (fileName.endsWith(".xlsx") || fileName.endsWith(".xls")) {
+            processExcelFile(file);
+        } else {
+            throw new IllegalArgumentException("Unsupported file format: " + fileName + ". Supported formats: .xlsx, .xls, .csv");
+        }
+    }
+
+    private void processExcelFile(File file) throws Exception {
         try (FileInputStream fis = new FileInputStream(file)) {
             Workbook workbook = createWorkbook(file, fis);
             Sheet sheet = workbook.getSheetAt(0); // Use first sheet
             
-            System.out.println("Processing sheet: " + sheet.getSheetName());
-            System.out.println("Creating table from xlsx filename: " + file.getName());
+            System.out.println("Processing Excel sheet: " + sheet.getSheetName());
+            System.out.println("Creating table from Excel filename: " + file.getName());
             
             // Detect columns from header row (first row)
             List<String> columnNames = detectColumnNamesFromHeader(sheet);
@@ -55,7 +70,7 @@ public class ExcelProcessor {
                 if (row == null) continue;
                 
                 try {
-                    Map<String, Object> rowData = processDataRow(row, columnNames, rowIndex + 1, file.getName());
+                    Map<String, Object> rowData = processExcelDataRow(row, columnNames, rowIndex + 1, file.getName());
                     if (rowData != null && !isEmptyRow(rowData, columnNames)) {
                         dataRows.add(rowData);
                         processedRows++;
@@ -73,6 +88,65 @@ public class ExcelProcessor {
             }
             
             workbook.close();
+            
+            // Move processed file
+            moveProcessedFile(file, errorRows == 0);
+            
+            System.out.println("File processing completed:");
+            System.out.println("  - Total rows processed: " + processedRows);
+            System.out.println("  - Rows with errors: " + errorRows);
+            System.out.println("  - Rows inserted: " + dataRows.size());
+            
+        } catch (Exception e) {
+            System.err.println("Error processing file " + file.getName() + ": " + e.getMessage());
+            e.printStackTrace();
+            moveProcessedFile(file, false);
+            throw e;
+        }
+    }
+
+    private void processCsvFile(File file) throws Exception {
+        try (FileReader fileReader = new FileReader(file);
+             CSVParser csvParser = new CSVParser(fileReader, CSVFormat.DEFAULT.withFirstRecordAsHeader())) {
+            
+            System.out.println("Processing CSV file: " + file.getName());
+            System.out.println("Creating table from CSV filename: " + file.getName());
+            
+            // Get column names from header
+            List<String> columnNames = new ArrayList<>(csvParser.getHeaderNames());
+            
+            if (columnNames.isEmpty()) {
+                throw new RuntimeException("No columns detected in CSV file header row");
+            }
+            
+            System.out.println("Detected " + columnNames.size() + " columns:");
+            columnNames.forEach(col -> System.out.println("  - " + col));
+            
+            // Process data rows
+            List<Map<String, Object>> dataRows = new ArrayList<>();
+            int processedRows = 0;
+            int errorRows = 0;
+            int rowNumber = 1; // Start from 1 for data rows (header is row 0)
+            
+            for (CSVRecord record : csvParser) {
+                rowNumber++;
+                try {
+                    Map<String, Object> rowData = processCsvDataRow(record, columnNames, rowNumber, file.getName());
+                    if (rowData != null && !isEmptyRow(rowData, columnNames)) {
+                        dataRows.add(rowData);
+                        processedRows++;
+                    }
+                } catch (Exception e) {
+                    System.err.println("Error processing row " + rowNumber + ": " + e.getMessage());
+                    errorRows++;
+                }
+            }
+            
+            // Save data to dedicated table
+            if (!dataRows.isEmpty()) {
+                dynamicTableService.createAndSaveExcelData(file.getName(), columnNames, dataRows);
+                System.out.println("Created table and saved " + dataRows.size() + " rows");
+            }
             
             // Move processed file
             moveProcessedFile(file, errorRows == 0);
@@ -123,7 +197,7 @@ public class ExcelProcessor {
         return columnNames;
     }
 
-    private Map<String, Object> processDataRow(Row row, List<String> columnNames, int rowNumber, String fileName) {
+    private Map<String, Object> processExcelDataRow(Row row, List<String> columnNames, int rowNumber, String fileName) {
         Map<String, Object> rowData = new HashMap<>();
         rowData.put("row_number", rowNumber);
         rowData.put("fileName", fileName);
@@ -136,6 +210,51 @@ public class ExcelProcessor {
         }
         
         return rowData;
+    }
+
+    private Map<String, Object> processCsvDataRow(CSVRecord record, List<String> columnNames, int rowNumber, String fileName) {
+        Map<String, Object> rowData = new HashMap<>();
+        rowData.put("row_number", rowNumber);
+        rowData.put("fileName", fileName);
+        
+        for (String columnName : columnNames) {
+            String value = record.get(columnName);
+            // Convert string values to appropriate types
+            Object convertedValue = convertCsvValue(value);
+            rowData.put(columnName, convertedValue);
+        }
+        
+        return rowData;
+    }
+
+    private Object convertCsvValue(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        
+        String trimmedValue = value.trim();
+        
+        // Try to convert to boolean
+        if ("true".equalsIgnoreCase(trimmedValue) || "false".equalsIgnoreCase(trimmedValue)) {
+            return Boolean.parseBoolean(trimmedValue);
+        }
+        
+        // Try to convert to number
+        try {
+            // Check if it's an integer
+            if (trimmedValue.matches("^-?\\d+$")) {
+                return Long.parseLong(trimmedValue);
+            }
+            // Check if it's a decimal
+            if (trimmedValue.matches("^-?\\d*\\.\\d+$")) {
+                return Double.parseDouble(trimmedValue);
+            }
+        } catch (NumberFormatException e) {
+            // Not a number, continue with string
+        }
+        
+        // Return as string
+        return trimmedValue;
     }
 
     private boolean isEmptyRow(Map<String, Object> rowData, List<String> columnNames) {
