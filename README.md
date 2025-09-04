@@ -1,14 +1,14 @@
 # Excel and CSV File Processor
 
-A flexible Spring Boot application for processing Excel and CSV files with different formats and inserting data into a database.
+A flexible Spring Boot application for processing Excel and CSV files with different formats and extracting data to text files.
 
 ## Features
 
 - **Flexible File Processing**: Process Excel files (.xlsx, .xls) and CSV files (.csv) with different column formats
-- **Configuration Registry**: Map each file to specific database tables and column mappings
+- **Text File Output**: Extract data to readable text files with detailed formatting
 - **Data Transformation**: Support for various data types and transformations
 - **Error Handling**: Robust error handling with file movement to success/failure directories
-- **Database Support**: MySQL for production, H2 for development/testing
+- **Automatic Directory Management**: Creates output directories automatically
 - **Docker Support**: Containerized deployment with Docker Compose
 
 ## Quick Start
@@ -17,7 +17,6 @@ A flexible Spring Boot application for processing Excel and CSV files with diffe
 
 - Java 17 or higher
 - Maven 3.6 or higher
-- MySQL 8.0 (for production) or use H2 (for development)
 
 ### Running the Application
 
@@ -27,11 +26,9 @@ A flexible Spring Boot application for processing Excel and CSV files with diffe
    mvn clean package
    ```
 
-2. **Configure your database** (edit `src/main/resources/application.properties`)
+2. **Add Excel (.xlsx, .xls) or CSV (.csv) files** to the `input-files/` directory
 
-3. **Add Excel (.xlsx, .xls) or CSV (.csv) files** to the `input-files/` directory
-
-4. **Run the application:**
+3. **Run the application:**
    ```bash
    mvn spring-boot:run
    ```
@@ -57,6 +54,7 @@ docker-compose up -d
 ```
 excel-file-processor/
 ├── input-files/        # Place Excel (.xlsx, .xls) or CSV (.csv) files here
+├── text-output/        # Generated text files with extracted data
 ├── processed-files/    # Successfully processed files
 ├── failed-files/       # Files that failed processing
 ├── logs/              # Application logs
@@ -89,7 +87,7 @@ The application follows a modular architecture:
 
 - **Config**: File registry and configuration management
 - **Processor**: Excel and CSV file processing and data transformation
-- **Database**: Database operations and table management
+- **Writer**: Text file generation and formatting
 - **Model**: Data models and entities
 
 ## Contributing

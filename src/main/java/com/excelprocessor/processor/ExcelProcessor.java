@@ -1,6 +1,6 @@
 package com.excelprocessor.processor;
 
-import com.excelprocessor.database.DynamicTableService;
+import com.excelprocessor.writer.TextFileWriterService;
 
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -27,7 +27,7 @@ import java.util.*;
 public class ExcelProcessor {
 
     @Autowired
-    private DynamicTableService dynamicTableService;
+    private TextFileWriterService textFileWriterService;
 
     public void processFile(File file) throws Exception {
         System.out.println("Starting to process file: " + file.getName());
@@ -48,7 +48,7 @@ public class ExcelProcessor {
             Sheet sheet = workbook.getSheetAt(0); // Use first sheet
             
             System.out.println("Processing Excel sheet: " + sheet.getSheetName());
-            System.out.println("Creating table from Excel filename: " + file.getName());
+            System.out.println("Preparing to extract data from Excel file: " + file.getName());
             
             // Detect columns from header row (first row)
             List<String> columnNames = detectColumnNamesFromHeader(sheet);
@@ -81,10 +81,10 @@ public class ExcelProcessor {
                 }
             }
             
-            // Save data to dedicated table
+            // Save data to text file
             if (!dataRows.isEmpty()) {
-                dynamicTableService.createAndSaveExcelData(file.getName(), columnNames, dataRows);
-                System.out.println("Created table and saved " + dataRows.size() + " rows");
+                textFileWriterService.writeDataToTextFile(file.getName(), columnNames, dataRows);
+                System.out.println("Created text file and saved " + dataRows.size() + " rows");
             }
             
             workbook.close();
@@ -95,7 +95,7 @@ public class ExcelProcessor {
             System.out.println("File processing completed:");
             System.out.println("  - Total rows processed: " + processedRows);
             System.out.println("  - Rows with errors: " + errorRows);
-            System.out.println("  - Rows inserted: " + dataRows.size());
+            System.out.println("  - Rows extracted to text file: " + dataRows.size());
             
         } catch (Exception e) {
             System.err.println("Error processing file " + file.getName() + ": " + e.getMessage());
@@ -110,7 +110,7 @@ public class ExcelProcessor {
              CSVParser csvParser = new CSVParser(fileReader, CSVFormat.DEFAULT.withFirstRecordAsHeader())) {
             
             System.out.println("Processing CSV file: " + file.getName());
-            System.out.println("Creating table from CSV filename: " + file.getName());
+            System.out.println("Preparing to extract data from CSV file: " + file.getName());
             
             // Get column names from header
             List<String> columnNames = new ArrayList<>(csvParser.getHeaderNames());
@@ -142,10 +142,10 @@ public class ExcelProcessor {
                 }
             }
             
-            // Save data to dedicated table
+            // Save data to text file
             if (!dataRows.isEmpty()) {
-                dynamicTableService.createAndSaveExcelData(file.getName(), columnNames, dataRows);
-                System.out.println("Created table and saved " + dataRows.size() + " rows");
+                textFileWriterService.writeDataToTextFile(file.getName(), columnNames, dataRows);
+                System.out.println("Created text file and saved " + dataRows.size() + " rows");
             }
             
             // Move processed file
@@ -154,7 +154,7 @@ public class ExcelProcessor {
             System.out.println("File processing completed:");
             System.out.println("  - Total rows processed: " + processedRows);
             System.out.println("  - Rows with errors: " + errorRows);
-            System.out.println("  - Rows inserted: " + dataRows.size());
+            System.out.println("  - Rows extracted to text file: " + dataRows.size());
             
         } catch (Exception e) {
             System.err.println("Error processing file " + file.getName() + ": " + e.getMessage());
